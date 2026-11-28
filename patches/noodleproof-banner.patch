@@ -1,0 +1,25 @@
+diff --git a/src/nfa/nfa.cc b/src/nfa/nfa.cc
+index 529090c..7e7de83 100644
+--- a/src/nfa/nfa.cc
++++ b/src/nfa/nfa.cc
+@@ -16,6 +16,20 @@
+ #include "mata/nfa/nfa.hh"
+ #include "mata/utils/sparse-set.hh"
+ 
++#include <cstdio>
++
++// NoodleProof: confirms that this patched build of Mata is the one in use.
++// The #pragma message line prints during compilation; the static object below
++// prints once when the library is loaded by a program.
++#pragma message("NoodleProof patch applied: src/nfa/nfa.cc")
++namespace {
++struct NoodleProofPatchBanner {
++    NoodleProofPatchBanner() {
++        std::fprintf(stderr, "[NoodleProof] Mata patch applied (src/nfa/nfa.cc)\n");
++    }
++} noodleproof_patch_banner;
++} // namespace
++
+ using namespace mata::utils;
+ using namespace mata::nfa;
+ using mata::BoolVector;

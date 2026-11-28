@@ -1,0 +1,2 @@
+(assume h1 p)
+(step t1 (cl) :rule resolution :premises (h1 h1))
