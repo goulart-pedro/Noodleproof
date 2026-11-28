@@ -1,0 +1,9 @@
+[submodule "z3-noodler"]
+	path = z3-noodler
+	url = https://github.com/VeriFIT/z3-noodler.git
+[submodule "mata"]
+	path = mata
+	url = https://github.com/VeriFIT/mata.git
+[submodule "carcara"]
+	path = carcara
+	url = https://github.com/ufmg-smite/carcara.git
