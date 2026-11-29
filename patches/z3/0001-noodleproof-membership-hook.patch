@@ -1,5 +1,5 @@
 diff --git a/src/smt/theory_str_noodler/memb_heuristics_procedures.cpp b/src/smt/theory_str_noodler/memb_heuristics_procedures.cpp
-index d6dc949ee..29422a957 100644
+index d6dc949ee..5c55fb1da 100644
 --- a/src/smt/theory_str_noodler/memb_heuristics_procedures.cpp
 +++ b/src/smt/theory_str_noodler/memb_heuristics_procedures.cpp
 @@ -1,6 +1,7 @@
@@ -10,22 +10,27 @@ index d6dc949ee..29422a957 100644
  
  namespace smt::noodler {
      lbool MembHeuristicProcedure::compute_next_solution() {
-@@ -118,7 +119,8 @@ namespace smt::noodler {
+@@ -116,9 +117,13 @@ namespace smt::noodler {
+                 intersection.delta.add(0, symb, 0);
+             }
  
++            // NoodleProof: session tracks lineage ids across chained intersections.
++            noodleproof::CertSession cert_session;
++
              bool first = true;
              for (auto& reg : list_of_normal_regs) {
 -                intersection = mata::nfa::intersection(*nfa_constructor.conv_to_nfa(reg, m_util_s, m, alph, false, false), intersection);
 +                // NoodleProof hook: same as mata::nfa::intersection unless NOODLEPROOF_CERT_DIR is set
-+                intersection = noodleproof::intersect_and_certify(*nfa_constructor.conv_to_nfa(reg, m_util_s, m, alph, false, false), intersection);
++                intersection = cert_session.intersect_and_certify(*nfa_constructor.conv_to_nfa(reg, m_util_s, m, alph, false, false), intersection);
                  if (!first // for first iteration we won't do reduction, as it would just be done twice, once in conv_to_nfa and once here
                      && intersection.num_of_states() < regex::RED_BOUND)
                  {
 diff --git a/src/smt/theory_str_noodler/noodleproof_cert.h b/src/smt/theory_str_noodler/noodleproof_cert.h
 new file mode 100644
-index 000000000..4ce778ac5
+index 000000000..d011959f4
 --- /dev/null
 +++ b/src/smt/theory_str_noodler/noodleproof_cert.h
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,225 @@
 +#pragma once
 +// NoodleProof hook for Z3-Noodler's regex-membership intersection.
 +//
@@ -42,11 +47,29 @@ index 000000000..4ce778ac5
 +// It shows that no product state is accepting, using the parent automata's
 +// final flags. Trusted: Mata's product construction (its state map and final
 +// set), which the certificate does not check.
++//
++// Lineage tracking
++// ~~~~~~~~~~~~~~~~
++// Each automaton that participates in a proof gets a unique string id. The
++// CertSession object manages ids for one chain of intersections (one variable's
++// list_of_normal_regs). Usage:
++//
++//   noodleproof::CertSession session;          // creates a fresh session
++//   for (auto& reg : list_of_normal_regs) {
++//       intersection = session.intersect_and_certify(regex_nfa, intersection);
++//       ...
++//   }
++//
++// The session writes a manifest (session_<id>.manifest.json) listing every
++// certificate it emitted and the lineage chain that produced them. The manifest
++// maps each automaton id to its role and relates products to their parents.
 +
 +#include <cstdio>
 +#include <cstdlib>
++#include <fstream>
 +#include <string>
 +#include <unordered_map>
++#include <vector>
 +
 +#include <mata/nfa/nfa.hh>
 +#include "noodleproof_emitter.hh"
@@ -62,16 +85,151 @@ index 000000000..4ce778ac5
 +    return !cert_dir().empty();
 +}
 +
-+// Counter shared by all calls in this process, so file names do not collide.
++// Global counters shared across all sessions in this process.
 +inline unsigned next_cert_id() {
 +    static unsigned counter = 0;
 +    return counter++;
 +}
++inline unsigned next_session_id() {
++    static unsigned counter = 0;
++    return counter++;
++}
++inline unsigned next_automaton_id() {
++    static unsigned counter = 0;
++    return counter++;
++}
 +
-+// Intersects @p a and @p b. With the hook disabled this is plain intersection.
-+// With it enabled, the product keeps its state map, and if the product is empty
-+// and certifiable, a certificate is written. The returned automaton is the same
-+// in both cases.
++// One entry in the manifest's certificate list.
++struct ManifestEntry {
++    std::string cert_file;    // e.g. "cert_3"
++    std::string id_a;         // lineage id of left operand
++    std::string id_b;         // lineage id of right operand (accumulator)
++    std::string id_product;   // lineage id of the product
++    unsigned states_a;
++    unsigned states_b;
++    unsigned states_product;
++};
++
++// Tracks lineage across a chain of intersections for one string variable.
++// Each call to intersect_and_certify() assigns fresh ids to the new regex NFA
++// and to the resulting product, threading the accumulator's id forward.
++class CertSession {
++public:
++    CertSession()
++        : session_id_(next_session_id())
++        , accumulator_id_()
++        , manifest_written_(false) {}
++
++    ~CertSession() {
++        if (enabled() && !manifest_written_) {
++            write_manifest();
++        }
++    }
++
++    // Non-copyable (owns the manifest lifecycle).
++    CertSession(const CertSession&) = delete;
++    CertSession& operator=(const CertSession&) = delete;
++    CertSession(CertSession&&) = default;
++    CertSession& operator=(CertSession&&) = default;
++
++    // Intersects @p a (a fresh regex NFA) with @p b (the running accumulator).
++    // With the hook disabled, this is plain mata::nfa::intersection.
++    // With it enabled, the product keeps its state map, and if the product is
++    // empty and certifiable, a certificate is written with proper lineage ids.
++    // The returned automaton is the same in both cases.
++    mata::nfa::Nfa intersect_and_certify(const mata::nfa::Nfa& a, const mata::nfa::Nfa& b) {
++        if (!enabled()) {
++            return mata::nfa::intersection(a, b);
++        }
++
++        // Assign a fresh id for the new regex NFA (the left operand).
++        std::string id_a = "r" + std::to_string(next_automaton_id());
++
++        // The accumulator: if this is the first call, give it an id too.
++        if (accumulator_id_.empty()) {
++            accumulator_id_ = "r" + std::to_string(next_automaton_id());
++        }
++        std::string id_b = accumulator_id_;
++
++        // The product gets a fresh id.
++        std::string id_product = "r" + std::to_string(next_automaton_id());
++
++        std::unordered_map<std::pair<mata::nfa::State, mata::nfa::State>, mata::nfa::State> prod_map;
++        mata::nfa::Nfa prod = mata::nfa::intersection(a, b, mata::nfa::EPSILON, &prod_map);
++
++        if (!prod.is_lang_empty()) {
++            // Product is non-empty: no certificate, but still track the id.
++            accumulator_id_ = id_product;
++            return prod;
++        }
++
++        if (!AletheGroundEmitter::can_certify_empty(a, b, prod, prod_map)) {
++            std::fprintf(stderr, "[NoodleProof] session %u: empty intersection not certifiable; no certificate written\n",
++                         session_id_);
++            accumulator_id_ = id_product;
++            return prod;
++        }
++
++        unsigned cert_id = next_cert_id();
++        std::string base = cert_dir() + "/cert_" + std::to_string(cert_id);
++        {
++            LineageIds ids;
++            ids.a = id_a;
++            ids.b = id_b;
++            ids.p = id_product;
++            AletheGroundEmitter emitter(base + ".smt2", base + ".smt2.alethe");
++            emitter.emit_product_certificate(a, b, prod, prod_map, {}, /*is_empty_case=*/true, ids);
++        }
++        std::fprintf(stderr, "[NoodleProof] session %u: wrote certificate %s.smt2(.alethe)  [%s ∩ %s → %s]\n",
++                     session_id_, base.c_str(), id_a.c_str(), id_b.c_str(), id_product.c_str());
++
++        entries_.push_back(ManifestEntry{
++            "cert_" + std::to_string(cert_id),
++            id_a, id_b, id_product,
++            static_cast<unsigned>(a.num_of_states()),
++            static_cast<unsigned>(b.num_of_states()),
++            static_cast<unsigned>(prod.num_of_states())
++        });
++
++        accumulator_id_ = id_product;
++        return prod;
++    }
++
++    // Explicitly write the manifest (also called by the destructor).
++    void write_manifest() {
++        if (entries_.empty()) {
++            manifest_written_ = true;
++            return;
++        }
++        std::string path = cert_dir() + "/session_" + std::to_string(session_id_) + ".manifest.json";
++        std::ofstream out(path);
++        out << "{\n";
++        out << "  \"session\": " << session_id_ << ",\n";
++        out << "  \"certificates\": [\n";
++        for (size_t i = 0; i < entries_.size(); ++i) {
++            const auto& e = entries_[i];
++            out << "    {\n";
++            out << "      \"file\": \"" << e.cert_file << "\",\n";
++            out << "      \"operand_a\": { \"id\": \"" << e.id_a << "\", \"states\": " << e.states_a << " },\n";
++            out << "      \"operand_b\": { \"id\": \"" << e.id_b << "\", \"states\": " << e.states_b << " },\n";
++            out << "      \"product\":   { \"id\": \"" << e.id_product << "\", \"states\": " << e.states_product << " }\n";
++            out << "    }" << (i + 1 < entries_.size() ? "," : "") << "\n";
++        }
++        out << "  ]\n";
++        out << "}\n";
++        manifest_written_ = true;
++        std::fprintf(stderr, "[NoodleProof] wrote manifest %s\n", path.c_str());
++    }
++
++private:
++    unsigned session_id_;
++    std::string accumulator_id_;     // lineage id of the current accumulator NFA
++    bool manifest_written_;
++    std::vector<ManifestEntry> entries_;
++};
++
++// Legacy free-function interface (no lineage tracking). Kept for backward
++// compatibility with code that does not use CertSession.
 +inline mata::nfa::Nfa intersect_and_certify(const mata::nfa::Nfa& a, const mata::nfa::Nfa& b) {
 +    if (!enabled()) {
 +        return mata::nfa::intersection(a, b);
@@ -90,7 +248,6 @@ index 000000000..4ce778ac5
 +
 +    std::string base = cert_dir() + "/cert_" + std::to_string(next_cert_id());
 +    {
-+        // The visited-set argument is unused in the empty case, so pass an empty set.
 +        AletheGroundEmitter emitter(base + ".smt2", base + ".smt2.alethe");
 +        emitter.emit_product_certificate(a, b, prod, prod_map, {}, /*is_empty_case=*/true);
 +    }
