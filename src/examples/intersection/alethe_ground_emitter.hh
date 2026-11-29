@@ -1,7 +1,9 @@
 #include <algorithm>
+#include <stdexcept>
 #include <fstream>
 #include <iostream>
 #include <queue>
+#include <set>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -11,6 +13,17 @@
 
 using namespace mata::nfa;
 
+// Lineage identifiers. Each automaton taking part in a product gets an id (e.g. "t1"),
+// and every state constant is named after the id of the automaton it belongs to:
+// q_<idA>_<i>, p_<idB>_<j>, and product states s_<idP>_<k>. The product mapping fact
+// (= s_<idP>_<k> (pair q_<idA>_<i> p_<idB>_<j>)) is therefore the lineage link; Carcara
+// checks it wherever the proof uses it.
+struct LineageIds {
+    std::string a = "t1";  // automaton A
+    std::string b = "t2";  // automaton B
+    std::string p = "t3";  // product P = A ∩ B
+};
+
 // Alethe Proof Emitter implementing the ground-encoding approach for NoodleProof.
 // Bridges Mata's procedural C++ graph data structures (Section II.A) into declarative
 // SMT-LIB2 problems and Alethe refutation proofs verifiable by unmodified Carcara.
@@ -19,6 +32,60 @@ public:
     AletheGroundEmitter(const std::string& smt_filename, const std::string& alethe_filename)
         : smt_out_(smt_filename), alethe_out_(alethe_filename), step_counter_(0), assume_counter_(0) {}
 
+    // Closure check over the parent automata (run in C++, not in the proof):
+    //   (1) every pair (q0, p0) of initial states is a product state, and
+    //   (2) for every product state (q, p) and every pair of parent transitions
+    //       q -a-> q' in A and p -a-> p' in B, the pair (q', p') is a product state.
+    // Together these say the product's state set is closed and contains the initial pairs,
+    // so it contains every reachable pair of the parents.
+    static bool check_closure(
+        const Nfa& aut_a,
+        const Nfa& aut_b,
+        const std::unordered_map<std::pair<State, State>, State>& prod_map)
+    {
+        for (State q0 : aut_a.initial) {
+            for (State p0 : aut_b.initial) {
+                if (!prod_map.contains(std::make_pair(q0, p0))) return false;
+            }
+        }
+        for (const auto& entry : prod_map) {
+            State q = entry.first.first;
+            State p = entry.first.second;
+            for (const auto& spa : aut_a.delta[q]) {
+                for (const auto& spb : aut_b.delta[p]) {
+                    if (spa.symbol != spb.symbol) continue;
+                    for (State qt : spa.targets) {
+                        for (State pt : spb.targets) {
+                            if (!prod_map.contains(std::make_pair(qt, pt))) return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    // True when an empty-case certificate can be built: the product has no final
+    // states, its states are exactly the mapped pairs, no mapped pair has both
+    // parents final, and the closure check passes.
+    static bool can_certify_empty(
+        const Nfa& aut_a,
+        const Nfa& aut_b,
+        const Nfa& prod,
+        const std::unordered_map<std::pair<State, State>, State>& prod_map)
+    {
+        if (!prod.final.empty()) return false;
+        if (prod_map.size() != prod.num_of_states()) return false;
+        std::unordered_map<State, std::pair<State, State>> rev;
+        for (const auto& [pair, s] : prod_map) rev[s] = pair;
+        for (State s = 0; s < prod.num_of_states(); ++s) {
+            auto it = rev.find(s);
+            if (it == rev.end()) return false;
+            if (aut_a.final.contains(it->second.first) && aut_b.final.contains(it->second.second)) return false;
+        }
+        return check_closure(aut_a, aut_b, prod_map);
+    }
+
     // Emits the ground QF_UF encoding and Alethe UNSAT proof for a product automaton.
     void emit_product_certificate(
         const Nfa& aut_a,
@@ -26,8 +93,11 @@ public:
         const Nfa& prod,
         const std::unordered_map<std::pair<State, State>, State>& prod_map,
         const std::unordered_set<State>& bfs_visited,
-        bool is_empty_case)
+        bool is_empty_case,
+        const LineageIds& ids = LineageIds{})
     {
+        ids_ = ids;
+
         // Invert prod_map so we can look up parent pair (q_i, p_j) for any product state s_k
         std::unordered_map<State, std::pair<State, State>> rev_prod_map;
         for (const auto& [pair, s] : prod_map) {
@@ -40,15 +110,15 @@ public:
         smt_out_ << "(declare-sort Sym 0)\n\n";
 
 
-        // Creation of constants for every Nfa's states
+        // Creation of constants for every Nfa's states, named by lineage id
         for (State q = 0; q < aut_a.num_of_states(); ++q) {
-            smt_out_ << "(declare-const q" << q << " State)\n";
+            smt_out_ << "(declare-const " << qn(q) << " State)\n";
         }
         for (State p = 0; p < aut_b.num_of_states(); ++p) {
-            smt_out_ << "(declare-const p" << p << " State)\n";
+            smt_out_ << "(declare-const " << pn(p) << " State)\n";
         }
         for (State s = 0; s < prod.num_of_states(); ++s) {
-            smt_out_ << "(declare-const s" << s << " State)\n";
+            smt_out_ << "(declare-const " << sn(s) << " State)\n";
         }
         smt_out_ << "(declare-const sym_a Sym)\n";
         smt_out_ << "(declare-const sym_b Sym)\n\n";
@@ -70,116 +140,169 @@ public:
         // Declares which states are final
         for (State q = 0; q < aut_a.num_of_states(); ++q) {
             if (aut_a.final.contains(q)) {
-                h_final_a_id[q] = emit_assertion("(final_A q" + std::to_string(q) + ")");
+                h_final_a_id[q] = emit_assertion("(final_A " + qn(q) + ")");
             } else {
-                h_not_final_a_id[q] = emit_assertion("(not (final_A q" + std::to_string(q) + "))");
+                h_not_final_a_id[q] = emit_assertion("(not (final_A " + qn(q) + "))");
             }
         }
         for (State p = 0; p < aut_b.num_of_states(); ++p) {
             if (aut_b.final.contains(p)) {
-                h_final_b_id[p] = emit_assertion("(final_B p" + std::to_string(p) + ")");
+                h_final_b_id[p] = emit_assertion("(final_B " + pn(p) + ")");
             } else {
-                h_not_final_b_id[p] = emit_assertion("(not (final_B p" + std::to_string(p) + "))");
+                h_not_final_b_id[p] = emit_assertion("(not (final_B " + pn(p) + "))");
             }
         }
 
 
-        // Declares which product Nfa states are final per axiom
+        // Lineage facts: each product state is the pair of its parents' states.
         for (State s = 0; s < prod.num_of_states(); ++s) {
             auto [q, p] = rev_prod_map.at(s);
-            std::string s_name = "s" + std::to_string(s);
-            std::string pair_term = "(pair q" + std::to_string(q) + " p" + std::to_string(p) + ")";
+            std::string pair_term = "(pair " + qn(q) + " " + pn(p) + ")";
 
-            h_map_id[s] = emit_assertion("(= " + s_name + " " + pair_term + ")");
+            h_map_id[s] = emit_assertion("(= " + sn(s) + " " + pair_term + ")");
 
-            std::string axiom = "(= (final_P " + pair_term + ") (and (final_A q" + std::to_string(q) + ") (final_B p" + std::to_string(p) + ")))";
+            std::string axiom = "(= (final_P " + pair_term + ") (and (final_A " + qn(q) + ") (final_B " + pn(p) + ")))";
             h_final_axiom_id[s] = emit_assertion(axiom);
         }
 
-        // Proposal Section II.A.3: Extracting Inductive Invariants from BFS Reachability.
+        // Reach facts are used only by the non-empty branch (witness reachability).
         std::unordered_map<State, std::string> h_reach_id;
-        for (State s : bfs_visited) {
-            h_reach_id[s] = emit_assertion("(Reach s" + std::to_string(s) + ")");
+        if (!is_empty_case) {
+            for (State s : bfs_visited) {
+                h_reach_id[s] = emit_assertion("(Reach " + sn(s) + ")");
+            }
         }
 
         if (is_empty_case) {
-            // Proves that every reachable state is non-final
-            std::vector<State> reach_states(bfs_visited.begin(), bfs_visited.end());
-            std::sort(reach_states.begin(), reach_states.end());
+            // EMPTY PRODUCT, WITH CLOSURE FACTS (Phase 1 v2).
+            // Reach is the set of parent pairs reachable from the initial pairs.
+            //  - Initiation: Reach holds at every initial product state.
+            //  - Closure: Reach is preserved along every product edge (as ground clauses).
+            //  - Exclusion: every parent pair that is NOT a product state is asserted unreachable.
+            // The closure and exclusion facts are checked in C++ by check_closure, not in the
+            // proof. The proof then refutes "some reachable pair is accepting" over all parent
+            // pairs: product pairs via their non-final derivations, other pairs via exclusion.
+            if (!can_certify_empty(aut_a, aut_b, prod, prod_map)) {
+                throw std::runtime_error("emit_product_certificate: the product is not closed, has final states, "
+                                         "or has a pair with both parents final; no empty-case certificate exists");
+            }
 
-            // Goal: "some reachable state is accepting" -- the negation of what we're
-            // about to refute. With >1 reachable state this is a disjunction; with
-            // exactly 1, the lone conjunction term itself already serves as the clause's
-            // one literal (no 'or' step needed, since Carcara's rules read an assumed
-            // term directly as a singleton clause).
+            // Initiation facts.
+            for (State q0 : aut_a.initial) {
+                for (State p0 : aut_b.initial) {
+                    State s0 = prod_map.at(std::make_pair(q0, p0));
+                    emit_assertion("(Reach " + sn(s0) + ")");
+                }
+            }
+
+            // Closure facts, one clause per product edge (deduplicated).
+            std::set<std::pair<State, State>> closure_edges;
+            for (State s = 0; s < prod.num_of_states(); ++s) {
+                auto [q, p] = rev_prod_map.at(s);
+                for (const auto& spa : aut_a.delta[q]) {
+                    for (const auto& spb : aut_b.delta[p]) {
+                        if (spa.symbol != spb.symbol) continue;
+                        for (State qt : spa.targets) {
+                            for (State pt : spb.targets) {
+                                State t = prod_map.at(std::make_pair(qt, pt));
+                                closure_edges.insert({s, t});
+                            }
+                        }
+                    }
+                }
+            }
+            for (const auto& [s, t] : closure_edges) {
+                emit_assertion("(or (not (Reach " + sn(s) + ")) (Reach " + sn(t) + "))");
+            }
+
+            // Exclusion facts: parent pairs outside the product are unreachable.
+            std::unordered_map<std::string, std::string> h_unreach_id; // keyed by "q,p"
+            for (State q = 0; q < aut_a.num_of_states(); ++q) {
+                for (State p = 0; p < aut_b.num_of_states(); ++p) {
+                    if (prod_map.contains(std::make_pair(q, p))) continue;
+                    std::string pair_term = "(pair " + qn(q) + " " + pn(p) + ")";
+                    h_unreach_id[std::to_string(q) + "," + std::to_string(p)] =
+                        emit_assertion("(not (Reach " + pair_term + "))");
+                }
+            }
+
+            // Goal: some parent pair is reachable and accepting. One disjunct per parent pair:
+            // product pairs use their state id, other pairs use the pair term.
+            struct Disjunct { std::string term; State s; bool is_product; State q; State p; };
+            std::vector<Disjunct> disjuncts;
+            for (State s = 0; s < prod.num_of_states(); ++s) {
+                auto [q, p] = rev_prod_map.at(s);
+                disjuncts.push_back({"(and (Reach " + sn(s) + ") (final_P " + sn(s) + "))", s, true, q, p});
+            }
+            for (State q = 0; q < aut_a.num_of_states(); ++q) {
+                for (State p = 0; p < aut_b.num_of_states(); ++p) {
+                    if (prod_map.contains(std::make_pair(q, p))) continue;
+                    std::string pair_term = "(pair " + qn(q) + " " + pn(p) + ")";
+                    disjuncts.push_back({"(and (Reach " + pair_term + ") (final_P " + pair_term + "))", 0, false, q, p});
+                }
+            }
+
             std::ostringstream disj;
-            if (reach_states.size() == 1) {
-                State s = reach_states[0];
-                disj << "(and (Reach s" << s << ") (final_P s" << s << "))";
+            if (disjuncts.size() == 1) {
+                disj << disjuncts[0].term;
             } else {
                 disj << "(or";
-                for (State s : reach_states) {
-                    disj << " (and (Reach s" << s << ") (final_P s" << s << "))";
-                }
+                for (const auto& d : disjuncts) disj << " " << d.term;
                 disj << ")";
             }
-            std::string h_goal_nonempty = emit_assertion(disj.str());
+            std::string h_goal_accepting = emit_assertion(disj.str());
             smt_out_ << "(check-sat)\n";
 
-            // Rule or: unfolds the disjunction into a clause with one literal per
-            // reachable state, so each can be refuted independently and then resolved
-            // together. Skipped when there's only one disjunct -- nothing to split.
-            std::string t_or;
-            if (reach_states.size() > 1) {
+            // Rule or: one literal per disjunct, so each can be refuted on its own.
+            std::string t_or = h_goal_accepting;
+            if (disjuncts.size() > 1) {
                 t_or = next_step();
                 alethe_out_ << "(step " << t_or << " (cl";
-                for (State s : reach_states) {
-                    alethe_out_ << " (and (Reach s" << s << ") (final_P s" << s << "))";
-                }
-                alethe_out_ << ") :rule or :premises (" << h_goal_nonempty << "))\n";
-            } else {
-                t_or = h_goal_nonempty;
+                for (const auto& d : disjuncts) alethe_out_ << " " << d.term;
+                alethe_out_ << ") :rule or :premises (" << h_goal_accepting << "))\n";
             }
 
-            // For every reachable state s, derive (not (final_P s)) from its parent
-            // automata's facts (same per-state argument as before, now run once per
-            // reachable state instead of once total), then use and_pos to turn that
-            // into a refutation of the (Reach s)/(final_P s) disjunct naming s.
+            // Refute each disjunct.
             std::vector<std::string> neg_ids;
-            for (State s : reach_states) {
-                auto [q, p] = rev_prod_map.at(s);
-                bool q_is_non_final = !aut_a.final.contains(q);
-                std::string h_not_final_comp =
-                    q_is_non_final ? h_not_final_a_id.at(q) : h_not_final_b_id.at(p);
+            for (const auto& d : disjuncts) {
+                if (d.is_product) {
+                    State s = d.s;
+                    bool q_is_non_final = !aut_a.final.contains(d.q);
+                    std::string h_not_final_comp =
+                        q_is_non_final ? h_not_final_a_id.at(d.q) : h_not_final_b_id.at(d.p);
+                    std::string t_not_final_p = emit_prove_not_final_p(
+                        s, d.q, d.p, h_map_id.at(s), h_final_axiom_id.at(s), q_is_non_final, h_not_final_comp);
 
-                std::string t_not_final_p = emit_prove_not_final_p(
-                    s, q, p, h_map_id.at(s), h_final_axiom_id.at(s),
-                    q_is_non_final, h_not_final_comp);
-
-                std::string s_name = "s" + std::to_string(s);
-                // Rule and_pos: (cl (not (and (Reach s) (final_P s))) (final_P s)) :args (1) --
-                // projects the disjunct's conjunction down to its final_P half.
-                std::string t_proj = next_step();
-                alethe_out_ << "(step " << t_proj << " (cl (not (and (Reach " << s_name
-                            << ") (final_P " << s_name << "))) (final_P " << s_name << ")) "
-                            << ":rule and_pos :args (1))\n";
-
-                // Rule resolution: cancels (final_P s) against the derived (not (final_P s)),
-                // leaving (not (and (Reach s) (final_P s))) -- this disjunct is refuted.
-                std::string t_neg = next_step();
-                alethe_out_ << "(step " << t_neg << " (cl (not (and (Reach " << s_name
-                            << ") (final_P " << s_name << ")))) "
-                            << ":rule resolution :premises (" << t_proj << " " << t_not_final_p << "))\n";
-                neg_ids.push_back(t_neg);
+                    // and_pos :args (1) projects the conjunction to its final_P half.
+                    std::string t_proj = next_step();
+                    alethe_out_ << "(step " << t_proj << " (cl (not (and (Reach " << sn(s)
+                                << ") (final_P " << sn(s) << "))) (final_P " << sn(s) << ")) "
+                                << ":rule and_pos :args (1))\n";
+                    std::string t_neg = next_step();
+                    alethe_out_ << "(step " << t_neg << " (cl (not (and (Reach " << sn(s)
+                                << ") (final_P " << sn(s) << ")))) "
+                                << ":rule resolution :premises (" << t_proj << " " << t_not_final_p << "))\n";
+                    neg_ids.push_back(t_neg);
+                } else {
+                    std::string pair_term = "(pair " + qn(d.q) + " " + pn(d.p) + ")";
+                    std::string conj = "(and (Reach " + pair_term + ") (final_P " + pair_term + "))";
+                    // and_pos :args (0) projects the conjunction to its Reach half.
+                    std::string t_proj = next_step();
+                    alethe_out_ << "(step " << t_proj << " (cl (not " << conj << ") (Reach " << pair_term
+                                << ")) :rule and_pos :args (0))\n";
+                    std::string t_neg = next_step();
+                    std::string h_unreach = h_unreach_id.at(std::to_string(d.q) + "," + std::to_string(d.p));
+                    alethe_out_ << "(step " << t_neg << " (cl (not " << conj << ")) "
+                                << ":rule resolution :premises (" << t_proj << " " << h_unreach << "))\n";
+                    neg_ids.push_back(t_neg);
+                }
             }
 
-            // Rule resolution: the disjunction clause (or its lone literal) against every
-            // per-state refutation, cancelling every literal at once -- (cl), QED.
+            // Rule resolution: the or-clause against every per-disjunct refutation -> (cl).
             std::string t_empty = next_step();
             alethe_out_ << "(step " << t_empty << " (cl) :rule resolution :premises (" << t_or;
             for (const auto& id : neg_ids) alethe_out_ << " " << id;
             alethe_out_ << "))\n";
-
         } else {
             // NON-EMPTY INTERSECTION PROOF (L(A) ∩ L(B) ≠ ∅)
             State s_acc = 0;
@@ -190,25 +313,26 @@ public:
                 }
             }
             auto [q, p] = rev_prod_map.at(s_acc);
-            std::string s_name = "s" + std::to_string(s_acc);
 
-            std::string h_goal_no_witness = emit_assertion("(not (and (Reach " + s_name + ") (final_P " + s_name + ")))");
+            std::string h_goal_no_witness = emit_assertion("(not (and (Reach " + sn(s_acc) + ") (final_P " + sn(s_acc) + ")))");
             smt_out_ << "(check-sat)\n";
 
+            std::string h_final_a_q = h_final_a_id.at(q);
+            std::string h_final_b_p = h_final_b_id.at(p);
             std::string t_final_p = emit_prove_final_p(
                 s_acc, q, p,
                 h_map_id.at(s_acc),
                 h_final_axiom_id.at(s_acc),
-                h_final_a_id.at(q),
-                h_final_b_id.at(p)
+                h_final_a_q,
+                h_final_b_p
             );
 
             // Rule and_neg: produces (cl (and Reach final_P) (not Reach) (not final_P)),
             // which resolves directly with the negated witness goal, (Reach s_acc), and (final_P s_acc).
             std::string t_and_neg = next_step();
             alethe_out_ << "(step " << t_and_neg
-                        << " (cl (and (Reach " << s_name << ") (final_P " << s_name << ")) "
-                        << "(not (Reach " << s_name << ")) (not (final_P " << s_name << "))) "
+                        << " (cl (and (Reach " << sn(s_acc) << ") (final_P " << sn(s_acc) << ")) "
+                        << "(not (Reach " << sn(s_acc) << ")) (not (final_P " << sn(s_acc) << "))) "
                         << ":rule and_neg)\n";
 
             std::string t_empty = next_step();
@@ -223,6 +347,12 @@ private:
     std::ofstream alethe_out_;
     int step_counter_;
     int assume_counter_;
+    LineageIds ids_;
+
+    // Lineage-tagged names.
+    std::string qn(State q) const { return "q_" + ids_.a + "_" + std::to_string(q); }
+    std::string pn(State p) const { return "p_" + ids_.b + "_" + std::to_string(p); }
+    std::string sn(State s) const { return "s_" + ids_.p + "_" + std::to_string(s); }
 
     std::string next_step() { return "t" + std::to_string(++step_counter_); }
     std::string next_assume() { return "h" + std::to_string(++assume_counter_); }
@@ -242,9 +372,9 @@ private:
         bool q_is_non_final,
         const std::string& h_not_final_comp)
     {
-        std::string s_name = "s" + std::to_string(s);
-        std::string q_name = "q" + std::to_string(q);
-        std::string p_name = "p" + std::to_string(p);
+        std::string s_name = sn(s);
+        std::string q_name = qn(q);
+        std::string p_name = pn(p);
         std::string pair_term = "(pair " + q_name + " " + p_name + ")";
         std::string conj_term = "(and (final_A " + q_name + ") (final_B " + p_name + "))";
 
@@ -298,9 +428,9 @@ private:
         const std::string& h_final_a,
         const std::string& h_final_b)
     {
-        std::string s_name = "s" + std::to_string(s);
-        std::string q_name = "q" + std::to_string(q);
-        std::string p_name = "p" + std::to_string(p);
+        std::string s_name = sn(s);
+        std::string q_name = qn(q);
+        std::string p_name = pn(p);
         std::string pair_term = "(pair " + q_name + " " + p_name + ")";
         std::string conj_term = "(and (final_A " + q_name + ") (final_B " + p_name + "))";
 
