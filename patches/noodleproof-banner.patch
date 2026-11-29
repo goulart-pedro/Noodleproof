@@ -23,3 +23,4 @@ index 529090c..7e7de83 100644
  using namespace mata::utils;
  using namespace mata::nfa;
  using mata::BoolVector;
+ 
