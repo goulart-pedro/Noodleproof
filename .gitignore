@@ -1,3 +1,12 @@
+*/__pycache__
+
+# Raw benchmark files
 benchmarks/*
 !benchmarks/README.md
 !benchmarks/fallback-set.txt
+
+# Raw per-instance logs and certificates (several GB). The CSVs under results/ are tracked.
+results/raw/
+
+# Local archive of the filtered benchmarks
+benchmarks.zip

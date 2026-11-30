@@ -1,0 +1,160 @@
+NoodleProof experiment summary
+==============================
+Environment (results/env_A.txt):
+  host: Linux 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64
+  cpu: Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz (8 cores)
+  memory: 3827 MB
+  
+  timeout_s: 60
+  z3_args: smt.string_solver=noodler
+  
+  project commit: 762dccf700c0960846d4b99c9b0f7e59bd3fa918
+  z3-noodler commit: 06e5c132a1a59fb61eaf4e5f7094860b5aec7c21  (local changes: 0 files)
+  mata commit: d28368a6957a1606162aea3fbe77345f6e1e13d5  (local changes: 0 files)
+  carcara commit: 5d817d86bd18ea2a850a580d602f17f36959ee99  (local changes: 0 files)
+  
+  solver A: /usr/local/bin/z3
+    sha256: f42f423acc68a50f7ec5291d8907d41508d387f4d4b40f6490fafee39aadd125
+    version: Z3 version 5.1.0 - 64 bit - build hashcode 06e5c132a1a59fb61eaf4e5f7094860b5aec7c21 - mata hashcode d28368a6957a1606162aea3fbe77345f6e1e13d5
+  solver B: /home/coelho/projects/noodleproof/z3-noodler/build-noodleproof/z3 (not found)
+  solver C: /home/coelho/projects/noodleproof/z3-noodler/build-noodleproof/z3 (not found)
+  
+  carcara: /home/coelho/.cargo/bin/carcara
+    version: carcara 1.1.0 [git s/origin/version-1.1-12-g5d817d86 5d817d86]
+  g++: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+  cmake: cmake version 4.2.3
+  rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+  python3: Python 3.14.4
+  bash: 5.3.9(1)-release
+  GNU time: time (GNU Time) UNKNOWN
+
+Environment (results/env_B.txt):
+  host: Linux 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64
+  cpu: Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz (8 cores)
+  memory: 3827 MB
+  
+  timeout_s: 60
+  z3_args: smt.string_solver=noodler
+  
+  project commit: 762dccf700c0960846d4b99c9b0f7e59bd3fa918
+  z3-noodler commit: 06e5c132a1a59fb61eaf4e5f7094860b5aec7c21  (local changes: 3 files)
+  mata commit: d28368a6957a1606162aea3fbe77345f6e1e13d5  (local changes: 0 files)
+  carcara commit: 5d817d86bd18ea2a850a580d602f17f36959ee99  (local changes: 0 files)
+  
+  solver A: /usr/local/bin/z3
+    sha256: f42f423acc68a50f7ec5291d8907d41508d387f4d4b40f6490fafee39aadd125
+    version: Z3 version 5.1.0 - 64 bit - build hashcode 06e5c132a1a59fb61eaf4e5f7094860b5aec7c21 - mata hashcode d28368a6957a1606162aea3fbe77345f6e1e13d5
+  solver B: /home/coelho/projects/noodleproof/z3-noodler/build/z3
+    sha256: 624c8395969b235ae52d4e62c69970abe9b069b942cb2aeadcc90c9568b9b951
+    version: Z3 version 5.1.0 - 64 bit - build hashcode 06e5c132a1a59fb61eaf4e5f7094860b5aec7c21 - mata hashcode d28368a6957a1606162aea3fbe77345f6e1e13d5
+  solver C: /home/coelho/projects/noodleproof/z3-noodler/build/z3
+    sha256: 624c8395969b235ae52d4e62c69970abe9b069b942cb2aeadcc90c9568b9b951
+    version: Z3 version 5.1.0 - 64 bit - build hashcode 06e5c132a1a59fb61eaf4e5f7094860b5aec7c21 - mata hashcode d28368a6957a1606162aea3fbe77345f6e1e13d5
+  
+  carcara: /home/coelho/.cargo/bin/carcara
+    version: carcara 1.1.0 [git s/origin/version-1.1-12-g5d817d86 5d817d86]
+  g++: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+  cmake: cmake version 4.2.3
+  rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+  python3: Python 3.14.4
+  bash: 5.3.9(1)-release
+  GNU time: time (GNU Time) UNKNOWN
+
+Environment (results/env_C.txt):
+  host: Linux 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64
+  cpu: Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz (8 cores)
+  memory: 3827 MB
+  
+  timeout_s: 60
+  z3_args: smt.string_solver=noodler
+  
+  project commit: 762dccf700c0960846d4b99c9b0f7e59bd3fa918
+  z3-noodler commit: 06e5c132a1a59fb61eaf4e5f7094860b5aec7c21  (local changes: 3 files)
+  mata commit: d28368a6957a1606162aea3fbe77345f6e1e13d5  (local changes: 0 files)
+  carcara commit: 5d817d86bd18ea2a850a580d602f17f36959ee99  (local changes: 0 files)
+  
+  solver A: /usr/local/bin/z3
+    sha256: f42f423acc68a50f7ec5291d8907d41508d387f4d4b40f6490fafee39aadd125
+    version: Z3 version 5.1.0 - 64 bit - build hashcode 06e5c132a1a59fb61eaf4e5f7094860b5aec7c21 - mata hashcode d28368a6957a1606162aea3fbe77345f6e1e13d5
+  solver B: /home/coelho/projects/noodleproof/z3-noodler/build/z3
+    sha256: 624c8395969b235ae52d4e62c69970abe9b069b942cb2aeadcc90c9568b9b951
+    version: Z3 version 5.1.0 - 64 bit - build hashcode 06e5c132a1a59fb61eaf4e5f7094860b5aec7c21 - mata hashcode d28368a6957a1606162aea3fbe77345f6e1e13d5
+  solver C: /home/coelho/projects/noodleproof/z3-noodler/build/z3
+    sha256: 624c8395969b235ae52d4e62c69970abe9b069b942cb2aeadcc90c9568b9b951
+    version: Z3 version 5.1.0 - 64 bit - build hashcode 06e5c132a1a59fb61eaf4e5f7094860b5aec7c21 - mata hashcode d28368a6957a1606162aea3fbe77345f6e1e13d5
+  
+  carcara: /home/coelho/.cargo/bin/carcara
+    version: carcara 1.1.0 [git s/origin/version-1.1-12-g5d817d86 5d817d86]
+  g++: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+  cmake: cmake version 4.2.3
+  rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+  python3: Python 3.14.4
+  bash: 5.3.9(1)-release
+  GNU time: time (GNU Time) UNKNOWN
+
+1. Outcomes per configuration (instances)
+   A = unpatched solver, B = patched, hook off, C = patched, hook on (certificates written)
+   config      unsat      sat  unknown  timeout      oom    error    total
+   A            5200        0        0        1        1        0     5202
+   B            5200        0        0        0        2        0     5202
+   C            5200        0        0        1        1        0     5202
+
+2. Answer agreement
+   Instances where all three configs gave a definitive answer: 5200 of 5202
+   Disagreements among those: 0
+   Instances where at least one config did not finish: 2
+     QF_S__20230329-automatark-lu__instance09108: A=timeout(60.2s,2775MB), B=oom(48.5s,3317MB), C=timeout(61.1s,3096MB)
+     QF_S__20230329-automatark-lu__instance11169: A=oom(36.6s,3306MB), B=oom(16.6s,3373MB), C=oom(25.1s,3336MB)
+
+3. Certificate coverage and validation (Carcara)
+   Instances config A answered unsat: 5200
+   ... of which C also answered unsat: 5200 (C did not finish on 0)
+   Instances with at least one certificate: 3547 (68.2% of C's unsat)
+   Instances with no certificate: 1653 (31.8%)
+   Certificates written: 3547; checked by Carcara: 3547
+   Carcara results: valid=3547
+   Valid certificates / certificates checked: 3547 / 3547 = 100.00%
+   Instances whose certificates are all valid / A's unsat instances: 3547 / 5200 = 68.21%
+   Note: an instance with no certificate is not a failed certificate. See 'Instances with no certificate'.
+
+4. Time and memory overhead
+   Computed over instances that all three configs answered unsat (single run each).
+   Instances compared: 5200
+   Wall time (s):  config   total     median    mean      p90       p99       max
+                   A         179.6    0.0204    0.0345    0.0286    0.1470     4.868
+                   B         181.4    0.0204    0.0349    0.0287    0.1612     4.915
+                   C         229.1    0.0231    0.0441    0.0421    0.2749     6.662
+   Ratio of totals:  B/A = 1.010   C/A = 1.276   C/B = 1.263
+   Per-instance ratio B/A: median 1.008, geometric mean 1.005, p90 1.154, p99 2.754
+   Per-instance ratio C/A: median 1.107, geometric mean 1.185, p90 1.573, p99 7.126
+   C/A on instances with a certificate (3547): median 1.137, geometric mean 1.217
+   C/A on instances without a certificate (1653): median 1.042, geometric mean 1.119
+   CAUTION: most instances run in 10-100 ms, so process start-up dominates and ratios are noisy.
+   B and A run the same algorithm, so B/A estimates the measurement noise, not a real cost.
+   Peak memory (MB):  config   median    p99       max
+                      A          37.2     45.7     203.0
+                      B          37.3     47.1     203.2
+                      C          37.5     48.1     203.0
+
+5. Certificate sizes and Carcara checking cost
+   Per certificate (.smt2 + .alethe), bytes: min 6790, median 320149, p90 1190234, p99 4851477, max 51185321
+   Total size of all certificates: 2.1 GB
+   .alethe share of the total: 80.1%
+   Carcara check time (s): total 168.8, median 0.0258, p99 0.349, max 4.839
+   Carcara peak memory (MB): median 8.1, max 209.7
+   Certificates not valid: 0
+   Largest certificates:
+     QF_S__20230329-automatark-lu__instance15846/cert_0: 51.2 MB, Carcara 4.84 s (valid)
+     QF_S__20230329-automatark-lu__instance07724/cert_0: 27.4 MB, Carcara 2.87 s (valid)
+     QF_S__20230329-automatark-lu__instance11161/cert_0: 18.0 MB, Carcara 1.28 s (valid)
+     QF_S__20230329-automatark-lu__instance15043/cert_0: 16.3 MB, Carcara 1.07 s (valid)
+     QF_S__20230329-automatark-lu__instance12835/cert_0: 16.1 MB, Carcara 3.69 s (valid)
+
+6. Certificate size against the operand state counts
+   Certificates with a manifest entry: 3547
+   Correlation of log(size) with log(|A| x |B|): 0.999
+   Correlation of log(size) with log(|product|):  -0.009
+   Bytes per parent state pair (|A| x |B|): median 596, p90 630
+   |A| x |B| : min 9, median 540, max 82960
+   |product|: min 1, median 2, max 681
+

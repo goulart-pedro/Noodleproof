@@ -1,0 +1,35 @@
+% Table: outcomes per configuration
+\begin{tabular}{lrrrrrr}
+\hline
+Config & unsat & sat & unknown & timeout & oom & error \\
+\hline
+A & 5200 & 0 & 0 & 1 & 1 & 0 \\
+B & 5200 & 0 & 0 & 0 & 2 & 0 \\
+C & 5200 & 0 & 0 & 1 & 1 & 0 \\
+\hline
+\end{tabular}
+
+% Table: time and memory over instances solved by all configs
+\begin{tabular}{lrrrrr}
+\hline
+Config & Total time (s) & Median time (ms) & p99 time (ms) & Median mem (MB) & Max mem (MB) \\
+\hline
+A & 179.6 & 20.4 & 147.0 & 37.2 & 203.0 \\
+B & 181.4 & 20.4 & 161.2 & 37.3 & 203.2 \\
+C & 229.1 & 23.1 & 274.9 & 37.5 & 203.0 \\
+\hline
+\end{tabular}
+
+% Table: certificates
+\begin{tabular}{lr}
+\hline
+Instances answered unsat by A & 5200 \\
+Instances with a certificate (C) & 3547 \\
+Instances without a certificate (C) & 1653 \\
+Certificates checked & 3547 \\
+Certificates valid (Carcara) & 3547 \\
+Median certificate size & 320.1 KB \\
+Largest certificate & 51.2 MB \\
+Total certificate size & 2.1 GB \\
+\hline
+\end{tabular}

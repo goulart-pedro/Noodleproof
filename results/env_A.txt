@@ -1,0 +1,26 @@
+host: Linux 6.18.58.1-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Tue Oct 27 00:24:11 UTC 2026 x86_64
+cpu: Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz (8 cores)
+memory: 3827 MB
+
+timeout_s: 60
+z3_args: smt.string_solver=noodler
+
+project commit: 762dccf700c0960846d4b99c9b0f7e59bd3fa918
+z3-noodler commit: 06e5c132a1a59fb61eaf4e5f7094860b5aec7c21  (local changes: 0 files)
+mata commit: d28368a6957a1606162aea3fbe77345f6e1e13d5  (local changes: 0 files)
+carcara commit: 5d817d86bd18ea2a850a580d602f17f36959ee99  (local changes: 0 files)
+
+solver A: /usr/local/bin/z3
+  sha256: f42f423acc68a50f7ec5291d8907d41508d387f4d4b40f6490fafee39aadd125
+  version: Z3 version 5.1.0 - 64 bit - build hashcode 06e5c132a1a59fb61eaf4e5f7094860b5aec7c21 - mata hashcode d28368a6957a1606162aea3fbe77345f6e1e13d5
+solver B: /home/coelho/projects/noodleproof/z3-noodler/build-noodleproof/z3 (not found)
+solver C: /home/coelho/projects/noodleproof/z3-noodler/build-noodleproof/z3 (not found)
+
+carcara: /home/coelho/.cargo/bin/carcara
+  version: carcara 1.1.0 [git s/origin/version-1.1-12-g5d817d86 5d817d86]
+g++: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+cmake: cmake version 4.2.3
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+python3: Python 3.14.4
+bash: 5.3.9(1)-release
+GNU time: time (GNU Time) UNKNOWN

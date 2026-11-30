@@ -1,0 +1,3 @@
+Finished config A: 5202 listed, 20 skipped (already done), 0 failed to run, 435 s.
+Finished config B: 5202 listed, 0 skipped (already done), 0 failed to run, 407 s.
+Finished config C: 5202 listed, 0 skipped (already done), 0 failed to run, 527 s.
