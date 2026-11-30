@@ -10,3 +10,7 @@ results/raw/
 
 # Local archive of the filtered benchmarks
 benchmarks.zip
+
+# Build outputs of scripts/build.sh and results of reproduce.sh
+build-artifact/
+results-reproduced/

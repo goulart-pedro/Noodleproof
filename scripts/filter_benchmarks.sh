@@ -27,7 +27,7 @@ case "${1:-}" in
 esac
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BENCH="$ROOT/benchmarks"
+BENCH="${BENCH_DIR:-$ROOT/benchmarks}"   # override with BENCH_DIR to work on another copy
 SRC="$BENCH/non-incremental"
 LIST="$BENCH/fallback-set.txt"
 
@@ -74,7 +74,7 @@ DELETE=$(tr -cd '\0' < "$TMP/delete.z" | wc -c)
 echo "Total .smt2 files : $TOTAL"
 echo "Kept              : $KEEP"
 echo "To delete         : $DELETE"
-echo "List written to   : ${LIST#$ROOT/}"
+echo "List written to   : $LIST"
 echo "Kept, per family:"
 sed -E 's|^non-incremental/([^/]+/[^/]+)/.*|\1|' "$LIST" | sort | uniq -c | sed 's/^/  /'
 
