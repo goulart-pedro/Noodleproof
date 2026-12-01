@@ -1,17 +1,21 @@
-// chained_lineage_test.cc — Tests CertSession lineage tracking across
-// a chain of intersections: a+ ∩ b+ ∩ c+.
-// The first intersection (a+ ∩ b+) is already empty, so the second
-// intersection never fires. This tests that:
-//   (1) The session assigns distinct automaton ids (r0, r1, r2).
-//   (2) The certificate uses those ids in state names.
-//   (3) The manifest records the chain.
-//   (4) Carcara validates the certificate.
+// chained_lineage_test.cc
+//
+// What it runs: the chain  a+ ∩ Σ*  then  ∩ b+  (the accumulator starts as the
+// universal automaton over {a,b,c}). The first intersection is nonempty, so it
+// writes no certificate. The second is empty, so it writes one certificate with
+// lineage ids; the c+ step is skipped because the chain is already empty. (The
+// earlier description of a+ ∩ b+ ∩ c+ does not match this program.)
+//
+// What it checks: the lineage ids are used in the certificate names, and the
+// manifest records the chain. Carcara is NOT run by this program; check the
+// certificate with: carcara check cert_<n>.smt2.alethe cert_<n>.smt2
+//
+// The session class here (TestCertSession) is a standalone copy of CertSession
+// from noodleproof_cert.h, not that class itself; the test does not exercise the
+// Z3-Noodler hook.
 //
 // Build: g++ -std=c++20 chained_lineage_test.cc -I$PREFIX/include -L$PREFIX/lib -lmata -o chained_lineage_test
 // Run:   mkdir -p /tmp/noodleproof_chain_test && NOODLEPROOF_CERT_DIR=/tmp/noodleproof_chain_test ./chained_lineage_test
-
-// Minimal standalone version of CertSession for testing outside Z3-Noodler.
-// We include the standalone emitter header directly (not the Z3-scoped one).
 
 #include <cstdio>
 #include <cstdlib>

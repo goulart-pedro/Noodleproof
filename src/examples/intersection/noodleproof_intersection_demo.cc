@@ -3,6 +3,18 @@
 // Check: carcara check empty_product.alethe empty_product.smt2
 //        carcara check nonempty_product.alethe nonempty_product.smt2
 
+// Demo of the intersection emitter with three cases:
+//   Case 1: L(a+) ∩ L(b+) is empty. Emitter, empty branch (closure-checked).
+//           Writes empty_product.smt2 and empty_product.alethe.
+//   Case 2: L(a*b+) ∩ L(b+) is nonempty. Emitter, NON-EMPTY branch. This branch
+//           trusts the caller's visited set and runs no closure check; it is a
+//           demo of the witness proof, not part of the solver path.
+//           Writes nonempty_product.smt2 and nonempty_product.alethe.
+//   Case 3: even #a ∩ odd #a is empty, with more than one product state, so the
+//           disjunction branch of the proof is exercised. Writes
+//           multistate_empty_product.smt2 and multistate_empty_product.alethe.
+// Each certificate is checked with Carcara (see the Check lines above).
+
 #include <algorithm>
 #include <fstream>
 #include <iostream>

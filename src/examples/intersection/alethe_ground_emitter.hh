@@ -1,3 +1,29 @@
+// ============================================================================
+// alethe_ground_emitter.hh
+//
+// Purpose: for an empty product automaton P = A ∩ B (A, B are Mata NFAs), write
+// an SMT-LIB2 problem and an Alethe refutation of it, so that an independent
+// checker (Carcara) can validate that the product accepts no word.
+//
+// Outputs (per call of emit_product_certificate): two files named by the caller,
+// the ground problem (.smt2) and the Alethe proof (.smt2.alethe).
+//
+// Encoding vocabulary (QF_UF, sorts State and Sym):
+//   q_<idA>_<i>, p_<idB>_<j>, s_<idP>_<k>  constants for states of A, B and P
+//   pair(q, p)                             the product state of parent pair (q, p)
+//   final_A, final_B, final_P              finality predicates
+//   Reach(x)                               x is a reachable product/parent pair
+//   sym_a, sym_b                           declared but NOT used in any assertion
+// Proof names: hN are assumptions (one per assert), tN are derived steps.
+//
+// Lineage: the ids (LineageIds) are part of the constant names, so the product
+// mapping (= s pair(q, p)) links a product state to the parent states it came from.
+//
+// Trusted (not checked by the proof): the parent automata themselves, Mata's
+// product construction, and the C++ checks in check_closure / can_certify_empty.
+// The proof checks only the final-state reasoning and the use of the exclusion facts.
+// ============================================================================
+
 #include <algorithm>
 #include <stdexcept>
 #include <fstream>
@@ -13,7 +39,8 @@
 
 using namespace mata::nfa;
 
-// Lineage identifiers. Each automaton taking part in a product gets an id (e.g. "t1"),
+// Lineage identifiers: the ids used to name state constants in the proof.
+// Each automaton taking part in a product gets an id (e.g. "t1"),
 // and every state constant is named after the id of the automaton it belongs to:
 // q_<idA>_<i>, p_<idB>_<j>, and product states s_<idP>_<k>. The product mapping fact
 // (= s_<idP>_<k> (pair q_<idA>_<i> p_<idB>_<j>)) is therefore the lineage link; Carcara
@@ -27,12 +54,18 @@ struct LineageIds {
 // Alethe Proof Emitter implementing the ground-encoding approach for NoodleProof.
 // Bridges Mata's procedural C++ graph data structures (Section II.A) into declarative
 // SMT-LIB2 problems and Alethe refutation proofs verifiable by unmodified Carcara.
+// Writes one certificate (a pair of files). The output files are opened in the
+// constructor, so a refused case (exception) can leave partial files behind; the
+// caller must delete them. Use one emitter per certificate.
 class AletheGroundEmitter {
 public:
     AletheGroundEmitter(const std::string& smt_filename, const std::string& alethe_filename)
         : smt_out_(smt_filename), alethe_out_(alethe_filename), step_counter_(0), assume_counter_(0) {}
 
-    // Closure check over the parent automata (run in C++, not in the proof):
+    // Closure check over the parent automata (run in C++, not in the proof).
+    // Epsilon transitions: this check compares symbols of transitions only, so it
+    // assumes NFAs without epsilon transitions. It has not been tested on epsilon
+    // transitions of Z3-Noodler's regex automata.
     //   (1) every pair (q0, p0) of initial states is a product state, and
     //   (2) for every product state (q, p) and every pair of parent transitions
     //       q -a-> q' in A and p -a-> p' in B, the pair (q', p') is a product state.
@@ -86,7 +119,15 @@ public:
         return check_closure(aut_a, aut_b, prod_map);
     }
 
-    // Emits the ground QF_UF encoding and Alethe UNSAT proof for a product automaton.
+    // Emits the ground QF_UF encoding (smt_out_) and the Alethe proof (alethe_out_)
+    // for the product automaton prod = A ∩ B, whose state map is prod_map.
+    //   is_empty_case = true : the product must be empty. The proof refutes
+    //       "some reachable parent pair is accepting". bfs_visited is IGNORED here.
+    //       Throws std::runtime_error if the closure/emptiness checks fail.
+    //   is_empty_case = false: the non-empty branch. It trusts the caller's
+    //       bfs_visited (a reachable set that must contain an accepting pair) and
+    //       runs NO closure check; it is used only by the demo, not by the solver.
+    //   ids: lineage identifiers that name the constants of A, B and P.
     void emit_product_certificate(
         const Nfa& aut_a,
         const Nfa& aut_b,
@@ -137,6 +178,8 @@ public:
         std::unordered_map<State, std::string> h_final_a_id;
         std::unordered_map<State, std::string> h_final_b_id;
 
+        // Per parent state: the assumption id of its finality fact, either
+        // (final_A q) or (not (final_A q)). The maps are read later by the proof steps.
         // Declares which states are final
         for (State q = 0; q < aut_a.num_of_states(); ++q) {
             if (aut_a.final.contains(q)) {
@@ -154,7 +197,9 @@ public:
         }
 
 
-        // Lineage facts: each product state is the pair of its parents' states.
+        // Lineage facts, per product state s: (= s pair(q,p)) (h_map_id) and the
+        // final-state axiom for pair(q,p) (h_final_axiom_id). These are the links
+        // that the proof uses to relate a product state to its parents.
         for (State s = 0; s < prod.num_of_states(); ++s) {
             auto [q, p] = rev_prod_map.at(s);
             std::string pair_term = "(pair " + qn(q) + " " + pn(p) + ")";
@@ -165,7 +210,8 @@ public:
             h_final_axiom_id[s] = emit_assertion(axiom);
         }
 
-        // Reach facts are used only by the non-empty branch (witness reachability).
+        // Reach facts for the caller's visited set. Used only by the non-empty branch;
+        // in the empty branch the set is not asserted (the emptiness proof uses exclusion facts).
         std::unordered_map<State, std::string> h_reach_id;
         if (!is_empty_case) {
             for (State s : bfs_visited) {
@@ -174,7 +220,7 @@ public:
         }
 
         if (is_empty_case) {
-            // EMPTY PRODUCT, WITH CLOSURE FACTS (Phase 1 v2).
+            // EMPTY PRODUCT, WITH CLOSURE FACTS.
             // Reach is the set of parent pairs reachable from the initial pairs.
             //  - Initiation: Reach holds at every initial product state.
             //  - Closure: Reach is preserved along every product edge (as ground clauses).
@@ -228,6 +274,10 @@ public:
 
             // Goal: some parent pair is reachable and accepting. One disjunct per parent pair:
             // product pairs use their state id, other pairs use the pair term.
+            // One disjunct of the goal, i.e. one candidate accepting pair:
+            //   term       the SMT text of the disjunct
+            //   s, is_product  for product pairs, the product state id; otherwise unused
+            //   q, p       the parent pair (state of A, state of B)
             struct Disjunct { std::string term; State s; bool is_product; State q; State p; };
             std::vector<Disjunct> disjuncts;
             for (State s = 0; s < prod.num_of_states(); ++s) {
@@ -254,6 +304,7 @@ public:
             smt_out_ << "(check-sat)\n";
 
             // Rule or: one literal per disjunct, so each can be refuted on its own.
+            // Skipped when there is one disjunct.
             std::string t_or = h_goal_accepting;
             if (disjuncts.size() > 1) {
                 t_or = next_step();
@@ -343,20 +394,27 @@ public:
     }
 
 private:
+    // Output streams for the SMT problem and the Alethe proof.
     std::ofstream smt_out_;
     std::ofstream alethe_out_;
+    // Counters for the proof step names (tN) and assumption names (hN).
     int step_counter_;
     int assume_counter_;
+    // Lineage ids used by the naming functions below.
     LineageIds ids_;
 
-    // Lineage-tagged names.
+    // Lineage-tagged names: qn(i), pn(j), sn(k) give the constant names for states
+    // i of A, j of B and k of P, using the ids in ids_.
     std::string qn(State q) const { return "q_" + ids_.a + "_" + std::to_string(q); }
     std::string pn(State p) const { return "p_" + ids_.b + "_" + std::to_string(p); }
     std::string sn(State s) const { return "s_" + ids_.p + "_" + std::to_string(s); }
 
+    // Fresh names for a proof step (tN) and for an assumption (hN).
     std::string next_step() { return "t" + std::to_string(++step_counter_); }
     std::string next_assume() { return "h" + std::to_string(++assume_counter_); }
 
+    // Writes (assert formula) to the SMT problem and (assume hN formula) to the proof,
+    // so that the assumption is the same in both. Returns its name hN.
     std::string emit_assertion(const std::string& formula) {
         std::string id = next_assume();
         smt_out_ << "(assert " << formula << ")\n";
@@ -364,7 +422,13 @@ private:
         return id;
     }
 
-    // Proves (not (final_P s)) when either q is not final in A or p is not final in B.
+    // Proves (cl (not (final_P s))) for the product state s = pair(q, p), where at
+    // least one parent is non-final. Parameters:
+    //   h_map          the assumption (= s pair(q,p))
+    //   h_axiom        the assumption (= final_P(pair) (and final_A final_B))
+    //   q_is_non_final true if q is non-final in A (otherwise p is non-final in B)
+    //   h_not_final_comp the assumption that the non-final parent is not final
+    // Returns the name of the final clause.
     std::string emit_prove_not_final_p(
         State s, State q, State p,
         const std::string& h_map,
@@ -420,7 +484,10 @@ private:
         return t6;
     }
 
-    // Proves (final_P s) when both q is final in A and p is final in B.
+    // Proves (cl (final_P s)) when q is final in A and p is final in B. Used by the
+    // non-empty branch. Parameters are the assumptions named h_final_a, h_final_b
+    // (the finality of q and p), plus h_map and h_axiom as in emit_prove_not_final_p.
+    // Returns the name of the final clause.
     std::string emit_prove_final_p(
         State s, State q, State p,
         const std::string& h_map,

@@ -1,3 +1,16 @@
+// alethe_emitter_v2_test.cc
+//
+// Emitter cases for the closure-checked empty certificate:
+//   - a+ ∩ b+ and aa ∩ a are empty: a certificate is written (checked with Carcara
+//     by the test runner);
+//   - aa ∩ aa and a+ ∩ a+ are nonempty: the emitter must refuse (throws);
+//   - a "lying" product (a parent edge leaves the product state set) must be refused
+//     by the closure check.
+// Helpers: word_chain(w) builds an NFA accepting exactly the word w; a_plus(c) builds
+// an NFA accepting c+; run(name, a, b) builds the product, calls the emitter and
+// prints "emitted" or "refused".
+// Build/run: see tests/run_tests.sh in the test bundle.
+
 #include "../src/examples/intersection/alethe_ground_emitter.hh"
 #include <iostream>
 static Nfa word_chain(const std::vector<mata::Symbol>& w) { // accepts exactly w
